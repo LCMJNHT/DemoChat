@@ -7,6 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.example.chatbot.data.ChatRepository
+import com.example.chatbot.data.ChatRepositoryFactory
 import com.example.chatbot.data.FakeChatRepository
 import com.example.chatbot.model.Conversation
 import kotlinx.coroutines.launch
@@ -18,27 +21,35 @@ private sealed interface AppScreen {
 }
 
 @Composable
-fun ChatBotApp(repository: FakeChatRepository = remember { FakeChatRepository() }) {
+fun ChatBotApp(repository: ChatRepository? = null) {
+    val context = LocalContext.current
+    val activeRepository = repository ?: remember {
+        ChatRepositoryFactory.create(context.applicationContext)
+    }
     val scope = rememberCoroutineScope()
     var screen by remember { mutableStateOf<AppScreen>(AppScreen.Login) }
     var conversations by remember { mutableStateOf<List<Conversation>>(emptyList()) }
 
     fun refreshConversations() {
         scope.launch {
-            conversations = repository.getConversations()
+            conversations = activeRepository.getConversations()
         }
+    }
+
+    fun upsertConversation(conversation: Conversation) {
+        conversations = listOf(conversation) + conversations.filterNot { it.id == conversation.id }
     }
 
     when (val currentScreen = screen) {
         AppScreen.Login -> LoginScreen(
             onLogin = { account, password, onError ->
                 scope.launch {
-                    val success = repository.login(account, password)
+                    val success = activeRepository.login(account, password)
                     if (success) {
-                        conversations = repository.getConversations()
+                        conversations = activeRepository.getConversations()
                         screen = AppScreen.ChatList
                     } else {
-                        onError("Please enter account and password")
+                        onError("Login failed. Check your account or server connection.")
                     }
                 }
             }
@@ -47,12 +58,15 @@ fun ChatBotApp(repository: FakeChatRepository = remember { FakeChatRepository() 
         AppScreen.ChatList -> ChatListScreen(
             conversations = conversations,
             onOpenConversation = { conversationId ->
-                screen = AppScreen.ChatDetail(conversationId)
+                scope.launch {
+                    activeRepository.getConversation(conversationId)?.let { upsertConversation(it) }
+                    screen = AppScreen.ChatDetail(conversationId)
+                }
             },
             onCreateConversation = {
                 scope.launch {
-                    val conversation = repository.createConversation()
-                    conversations = repository.getConversations()
+                    val conversation = activeRepository.createConversation()
+                    upsertConversation(conversation)
                     screen = AppScreen.ChatDetail(conversation.id)
                 }
             }
@@ -62,7 +76,7 @@ fun ChatBotApp(repository: FakeChatRepository = remember { FakeChatRepository() 
             val conversation = conversations.firstOrNull { it.id == currentScreen.conversationId }
             if (conversation == null) {
                 LaunchedEffect(currentScreen.conversationId) {
-                    conversations = repository.getConversations()
+                    conversations = activeRepository.getConversations()
                     screen = AppScreen.ChatList
                 }
             } else {
@@ -74,8 +88,8 @@ fun ChatBotApp(repository: FakeChatRepository = remember { FakeChatRepository() 
                     },
                     onSend = { content ->
                         scope.launch {
-                            repository.sendMessage(conversation.id, content)
-                            conversations = repository.getConversations()
+                            activeRepository.sendMessage(conversation.id, content)
+                            conversations = activeRepository.getConversations()
                         }
                     }
                 )
@@ -83,4 +97,3 @@ fun ChatBotApp(repository: FakeChatRepository = remember { FakeChatRepository() 
         }
     }
 }
-

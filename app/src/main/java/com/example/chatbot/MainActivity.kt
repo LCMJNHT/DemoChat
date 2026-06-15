@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import com.example.chatbot.data.FakeChatRepository
 import com.example.chatbot.ui.ChatBotApp
 import com.example.chatbot.ui.theme.ChatBotTheme
 
@@ -25,6 +26,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun ChatBotPreview() {
     ChatBotTheme {
-        ChatBotApp()
+        ChatBotApp(repository = FakeChatRepository())
     }
 }
